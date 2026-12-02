@@ -23,6 +23,7 @@
  */
 
 namespace tool_moodiymobile;
+
 defined('MOODLE_INTERNAL') || die();
 
 global $CFG;
