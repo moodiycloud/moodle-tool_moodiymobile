@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- stop applying default mobile-app branding when the staged AirNotifier payload contains only the identity fields
+- No unreleased changes.
 
 ## 0.2.1 - 2026-06-14
 
