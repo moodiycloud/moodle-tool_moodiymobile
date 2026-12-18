@@ -245,6 +245,34 @@ final class utility_test extends \advanced_testcase {
     }
 
     /**
+     * Branding application must not clobber admin-configured tool_mobile branding when the
+     * staged payload contains only the Airnotifier identity fields.
+     */
+    public function test_apply_airnotifier_branding_is_noop_with_identity_only_payload(): void {
+        $this->resetAfterTest(true);
+
+        // A live access key exists, but only identity fields were staged on the plugin config.
+        set_config('airnotifieraccesskey', 'box-minted-key');
+        set_config('airnotifierappname', 'provider-owned-name');
+        utility::store_airnotifier_settings([
+            'airnotifieraccesskey' => 'staged-key',
+            'airnotifierappname' => 'staged-name',
+        ]);
+
+        // An admin has already configured their own tool_mobile branding.
+        set_config('androidappid', 'com.admin.custom', 'tool_mobile');
+        set_config('iosappid', '111222333', 'tool_mobile');
+
+        // Identity-only staged payload => no-op, so the admin branding survives untouched.
+        $this->assertFalse(utility::apply_airnotifier_branding());
+        $this->assertSame('com.admin.custom', get_config('tool_mobile', 'androidappid'));
+        $this->assertSame('111222333', get_config('tool_mobile', 'iosappid'));
+        // The live identity fields are never altered by a no-op branding call.
+        $this->assertSame('box-minted-key', get_config('moodle', 'airnotifieraccesskey'));
+        $this->assertSame('provider-owned-name', get_config('moodle', 'airnotifierappname'));
+    }
+
+    /**
      * Branding application writes the live mobile-app keys from the stored payload merged
      * over defaults, while keeping the already-configured access key authoritative.
      */
