@@ -253,17 +253,18 @@ class utility {
      * defaults, excluding both global identity fields so the pair the box
      * already received is never overwritten. It is a no-op (returning
      * false) when no Airnotifier access key is configured, or when no branding payload has
-     * been staged on the plugin config, so callers can rely on the return value to report
-     * whether branding was applied.
+     * been staged on the plugin config, including when the stored payload contains only
+     * the identity fields (airnotifieraccesskey and/or airnotifierappname), so callers can
+     * rely on the return value to report whether branding was applied.
      *
-     * Skipping the write when nothing is staged is important: merging an empty stored
-     * payload over self::DEFAULTSETTING_AIRNOTIFIER would push the Moodle defaults
-     * (e.g. com.moodle.moodlemobile) into the live `tool_mobile` config and clobber any
-     * branding an admin already configured. We only apply branding when real branding was
-     * actually staged.
+     * Skipping the write when nothing is staged is important: merging an empty or
+     * identity-only stored payload over self::DEFAULTSETTING_AIRNOTIFIER would push the
+     * Moodle defaults (e.g. com.moodle.moodlemobile) into the live `tool_mobile` config
+     * and clobber any branding an admin already configured. We only apply branding when
+     * real branding was actually staged.
      *
      * @return bool True when branding was applied, false when no access key or staged
-     *              branding payload is available.
+     *              branding payload is available, including identity-only payloads.
      */
     public static function apply_airnotifier_branding(): bool {
         $stored = self::decode_airnotifier_settings(get_config('tool_moodiymobile', 'airnotifiersetting'));
@@ -274,8 +275,11 @@ class utility {
             return false;
         }
 
-        // No branding staged: do not overwrite admin-configured tool_mobile branding with
-        // the plugin/Moodle defaults. Apply only when a real payload was staged.
+        // Identity-only payloads stage no branding, so do not overwrite admin-configured
+        // tool_mobile branding with the plugin/Moodle defaults.
+        unset($stored['airnotifieraccesskey'], $stored['airnotifierappname']);
+
+        // No branding staged: apply only when a real payload was staged.
         if ($stored === []) {
             return false;
         }
