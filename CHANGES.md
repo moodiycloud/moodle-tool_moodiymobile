@@ -2,12 +2,7 @@
 
 ## Unreleased
 
-- stop applying default mobile-app branding when the staged AirNotifier payload contains only the identity fields
-- apply staged branding only when the stored payload names at least one branding field
-  (airnotifiermobileappname, androidappid, iosappid, setuplink, forcedurlscheme); connection-only
-  payloads no longer reset branding to the defaults
-- a partly staged branding payload writes only the fields it names; unnamed branding and connection
-  fields keep their current values instead of being reset to the plugin defaults
+- No unreleased changes.
 
 ## 0.2.1 - 2026-06-14
 

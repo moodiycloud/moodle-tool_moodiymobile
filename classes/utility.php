@@ -79,9 +79,6 @@ class utility {
         'forcedurlscheme' => 'moodlemobile',
     ];
 
-    /** @var string[] Branding fields whose presence in a stored payload makes it applicable. */
-    private const BRANDING_FIELDS = ['airnotifiermobileappname', 'androidappid', 'iosappid', 'setuplink', 'forcedurlscheme'];
-
     /**
      * Returns the list of supported Airnotifier keys.
      *
@@ -252,19 +249,21 @@ class utility {
      * iosappid, setuplink, forcedurlscheme) consistent with that configured key so the
      * provisioned site is correctly branded without an admin page visit.
      *
-     * It is a no-op returning false when no Airnotifier access key is configured, or when
-     * the stored payload names none of the five branding fields (airnotifiermobileappname,
-     * androidappid, iosappid, setuplink, forcedurlscheme), including empty, identity-only,
-     * connection-only or identity-plus-connection payloads.
+     * The effective branding is the stored Airnotifier payload merged over the plugin
+     * defaults, excluding both global identity fields so the pair the box
+     * already received is never overwritten. It is a no-op (returning
+     * false) when no Airnotifier access key is configured, or when no branding payload has
+     * been staged on the plugin config, so callers can rely on the return value to report
+     * whether branding was applied.
      *
-     * Otherwise it writes only the non-identity fields the stored payload names: the
-     * branding fields plus any staged airnotifierurl or airnotifierport. Fields it does not
-     * name keep their current values (earlier versions reset them to the plugin
-     * defaults). It never writes airnotifieraccesskey or airnotifierappname. The
-     * deployment_branding::FIELD payload path is unchanged.
+     * Skipping the write when nothing is staged is important: merging an empty stored
+     * payload over self::DEFAULTSETTING_AIRNOTIFIER would push the Moodle defaults
+     * (e.g. com.moodle.moodlemobile) into the live `tool_mobile` config and clobber any
+     * branding an admin already configured. We only apply branding when real branding was
+     * actually staged.
      *
-     * @return bool True when branding fields were staged and applied, false when no access
-     *              key is configured or the stored payload names no branding fields.
+     * @return bool True when branding was applied, false when no access key or staged
+     *              branding payload is available.
      */
     public static function apply_airnotifier_branding(): bool {
         $stored = self::decode_airnotifier_settings(get_config('tool_moodiymobile', 'airnotifiersetting'));
@@ -275,17 +274,18 @@ class utility {
             return false;
         }
 
-        // Identity-only and connection-only payloads stage no branding: write nothing and report false.
-        if (array_intersect_key($stored, array_flip(self::BRANDING_FIELDS)) === []) {
+        // No branding staged: do not overwrite admin-configured tool_mobile branding with
+        // the plugin/Moodle defaults. Apply only when a real payload was staged.
+        if ($stored === []) {
             return false;
         }
 
         // Branding never needs to rewrite a key. A bootstrap-cached value may have
         // been replaced or removed by its owner since this process started.
-        unset($stored['airnotifieraccesskey'], $stored['airnotifierappname']);
+        $effective = array_merge(self::DEFAULTSETTING_AIRNOTIFIER, $stored);
+        unset($effective['airnotifieraccesskey'], $effective['airnotifierappname']);
 
-        // Write only the named fields so unnamed branding and connection fields keep their current values.
-        self::apply_airnotifier_settings($stored);
+        self::apply_airnotifier_settings($effective);
 
         return true;
     }
