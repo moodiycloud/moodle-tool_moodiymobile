@@ -245,8 +245,37 @@ final class utility_test extends \advanced_testcase {
     }
 
     /**
-     * Branding application writes the live mobile-app keys from the stored payload merged
-     * over defaults, while keeping the already-configured access key authoritative.
+     * Branding application must not clobber admin-configured tool_mobile branding when the
+     * staged payload contains only the Airnotifier identity fields.
+     */
+    public function test_apply_airnotifier_branding_is_noop_with_identity_only_payload(): void {
+        $this->resetAfterTest(true);
+
+        // A live access key exists, but only identity fields were staged on the plugin config.
+        set_config('airnotifieraccesskey', 'box-minted-key');
+        set_config('airnotifierappname', 'provider-owned-name');
+        utility::store_airnotifier_settings([
+            'airnotifieraccesskey' => 'staged-key',
+            'airnotifierappname' => 'staged-name',
+        ]);
+
+        // An admin has already configured their own tool_mobile branding.
+        set_config('androidappid', 'com.admin.custom', 'tool_mobile');
+        set_config('iosappid', '111222333', 'tool_mobile');
+
+        // Identity-only staged payload => no-op, so the admin branding survives untouched.
+        $this->assertFalse(utility::apply_airnotifier_branding());
+        $this->assertSame('com.admin.custom', get_config('tool_mobile', 'androidappid'));
+        $this->assertSame('111222333', get_config('tool_mobile', 'iosappid'));
+        // The live identity fields are never altered by a no-op branding call.
+        $this->assertSame('box-minted-key', get_config('moodle', 'airnotifieraccesskey'));
+        $this->assertSame('provider-owned-name', get_config('moodle', 'airnotifierappname'));
+    }
+
+    /**
+     * Branding application writes the live mobile-app keys named by the stored payload, while
+     * keeping the already-configured access key authoritative; absent keys keep their current
+     * values, which on a fresh test site are Moodle's install defaults.
      */
     public function test_apply_airnotifier_branding_applies_stored_branding_over_defaults(): void {
         $this->resetAfterTest(true);
@@ -269,7 +298,8 @@ final class utility_test extends \advanced_testcase {
         $this->assertSame('provider-owned-name', get_config('moodle', 'airnotifierappname'));
         $this->assertSame('com.moodiy.client', get_config('tool_mobile', 'androidappid'));
         $this->assertSame('987654321', get_config('tool_mobile', 'iosappid'));
-        // Keys absent from the stored payload fall back to plugin defaults.
+        // Keys absent from the stored payload keep their current values, which on a fresh test
+        // site are Moodle's install defaults (equal to the plugin defaults).
         $this->assertSame(
             utility::DEFAULTSETTING_AIRNOTIFIER['setuplink'],
             get_config('tool_mobile', 'setuplink')
@@ -278,6 +308,160 @@ final class utility_test extends \advanced_testcase {
             utility::DEFAULTSETTING_AIRNOTIFIER['forcedurlscheme'],
             get_config('tool_mobile', 'forcedurlscheme')
         );
+    }
+
+    /**
+     * A connection-only staged payload stages no branding, so branding application is a no-op.
+     */
+    public function test_apply_airnotifier_branding_is_noop_with_connection_only_payload(): void {
+        $this->resetAfterTest(true);
+
+        set_config('airnotifieraccesskey', 'box-minted-key');
+        set_config('airnotifierappname', 'provider-owned-name');
+        set_config('airnotifierurl', 'https://push.admin.test');
+        set_config('airnotifierport', '8443');
+        set_config('airnotifiermobileappname', 'com.admin.mobile');
+        set_config('androidappid', 'com.admin.custom', 'tool_mobile');
+        set_config('iosappid', '111222333', 'tool_mobile');
+        set_config('setuplink', 'https://admin.example.test/setup', 'tool_mobile');
+        set_config('forcedurlscheme', 'adminscheme', 'tool_mobile');
+
+        utility::store_airnotifier_settings([
+            'airnotifieraccesskey' => 'staged-key',
+            'airnotifierurl' => 'https://push.staged.test',
+            'airnotifierport' => '9443',
+        ]);
+
+        $this->assertFalse(utility::apply_airnotifier_branding());
+        $this->assertSame('box-minted-key', get_config('moodle', 'airnotifieraccesskey'));
+        $this->assertSame('provider-owned-name', get_config('moodle', 'airnotifierappname'));
+        $this->assertSame('https://push.admin.test', get_config('moodle', 'airnotifierurl'));
+        $this->assertSame('8443', get_config('moodle', 'airnotifierport'));
+        $this->assertSame('com.admin.mobile', get_config('moodle', 'airnotifiermobileappname'));
+        $this->assertSame('com.admin.custom', get_config('tool_mobile', 'androidappid'));
+        $this->assertSame('111222333', get_config('tool_mobile', 'iosappid'));
+        $this->assertSame('https://admin.example.test/setup', get_config('tool_mobile', 'setuplink'));
+        $this->assertSame('adminscheme', get_config('tool_mobile', 'forcedurlscheme'));
+    }
+
+    /**
+     * A partly staged branding payload writes only the fields it names and keeps the rest.
+     */
+    public function test_apply_airnotifier_branding_keeps_fields_a_partial_payload_does_not_name(): void {
+        $this->resetAfterTest(true);
+
+        set_config('airnotifieraccesskey', 'box-minted-key');
+        set_config('airnotifierappname', 'provider-owned-name');
+        set_config('airnotifierurl', 'https://push.admin.test');
+        set_config('airnotifierport', '8443');
+        set_config('airnotifiermobileappname', 'com.admin.mobile');
+        set_config('androidappid', 'com.admin.custom', 'tool_mobile');
+        set_config('iosappid', '111222333', 'tool_mobile');
+        set_config('setuplink', 'https://admin.example.test/setup', 'tool_mobile');
+        set_config('forcedurlscheme', 'adminscheme', 'tool_mobile');
+
+        utility::store_airnotifier_settings([
+            'airnotifieraccesskey' => 'staged-key',
+            'androidappid' => 'com.moodiy.client',
+        ]);
+
+        $this->assertTrue(utility::apply_airnotifier_branding());
+        $this->assertSame('com.moodiy.client', get_config('tool_mobile', 'androidappid'));
+        $this->assertSame('111222333', get_config('tool_mobile', 'iosappid'));
+        $this->assertSame('https://admin.example.test/setup', get_config('tool_mobile', 'setuplink'));
+        $this->assertSame('adminscheme', get_config('tool_mobile', 'forcedurlscheme'));
+        $this->assertSame('com.admin.mobile', get_config('moodle', 'airnotifiermobileappname'));
+        $this->assertSame('https://push.admin.test', get_config('moodle', 'airnotifierurl'));
+        $this->assertSame('8443', get_config('moodle', 'airnotifierport'));
+        $this->assertSame('box-minted-key', get_config('moodle', 'airnotifieraccesskey'));
+        $this->assertSame('provider-owned-name', get_config('moodle', 'airnotifierappname'));
+    }
+
+    /**
+     * An identity-plus-branding payload applies the branding fields while keeping the identity pair.
+     */
+    public function test_apply_airnotifier_branding_applies_branding_from_identity_and_branding_payload(): void {
+        $this->resetAfterTest(true);
+
+        set_config('airnotifieraccesskey', 'box-minted-key');
+        set_config('airnotifierappname', 'provider-owned-name');
+        set_config('androidappid', 'com.admin.custom', 'tool_mobile');
+        set_config('iosappid', '111222333', 'tool_mobile');
+
+        utility::store_airnotifier_settings([
+            'airnotifieraccesskey' => 'staged-key',
+            'airnotifierappname' => 'staged-name',
+            'airnotifiermobileappname' => 'com.moodiy.mobile',
+            'androidappid' => 'com.moodiy.client',
+            'iosappid' => '987654321',
+        ]);
+
+        $this->assertTrue(utility::apply_airnotifier_branding());
+        $this->assertSame('com.moodiy.mobile', get_config('moodle', 'airnotifiermobileappname'));
+        $this->assertSame('com.moodiy.client', get_config('tool_mobile', 'androidappid'));
+        $this->assertSame('987654321', get_config('tool_mobile', 'iosappid'));
+        $this->assertSame('box-minted-key', get_config('moodle', 'airnotifieraccesskey'));
+        $this->assertSame('provider-owned-name', get_config('moodle', 'airnotifierappname'));
+    }
+
+    /**
+     * Branding fields that should each trigger branding application on their own.
+     *
+     * @return array<string, array{0:string, 1:?string, 2:string}>
+     */
+    public static function branding_field_provider(): array {
+        return [
+            'airnotifiermobileappname' => ['airnotifiermobileappname', null, 'com.moodiy.mobile'],
+            'androidappid' => ['androidappid', 'tool_mobile', 'com.moodiy.client'],
+            'iosappid' => ['iosappid', 'tool_mobile', '987654321'],
+            'setuplink' => ['setuplink', 'tool_mobile', 'https://staged.example.test/setup'],
+            'forcedurlscheme' => ['forcedurlscheme', 'tool_mobile', 'moodiyscheme'],
+        ];
+    }
+
+    /**
+     * Each staged branding field on its own should apply and leave every other live field untouched.
+     *
+     * @dataProvider branding_field_provider
+     * @param string $field
+     * @param string|null $component
+     * @param string $value
+     */
+    public function test_apply_airnotifier_branding_applies_a_single_staged_branding_field(
+        string $field,
+        ?string $component,
+        string $value
+    ): void {
+        $this->resetAfterTest(true);
+
+        $liveconfig = [
+            [null, 'airnotifieraccesskey', 'box-minted-key'],
+            [null, 'airnotifierappname', 'provider-owned-name'],
+            [null, 'airnotifierurl', 'https://push.admin.test'],
+            [null, 'airnotifierport', '8443'],
+            [null, 'airnotifiermobileappname', 'com.admin.mobile'],
+            ['tool_mobile', 'androidappid', 'com.admin.custom'],
+            ['tool_mobile', 'iosappid', '111222333'],
+            ['tool_mobile', 'setuplink', 'https://admin.example.test/setup'],
+            ['tool_mobile', 'forcedurlscheme', 'adminscheme'],
+        ];
+        foreach ($liveconfig as [$rowcomponent, $rowname, $rowvalue]) {
+            set_config($rowname, $rowvalue, $rowcomponent);
+        }
+
+        utility::store_airnotifier_settings([
+            'airnotifieraccesskey' => 'staged-key',
+            $field => $value,
+        ]);
+
+        $this->assertTrue(utility::apply_airnotifier_branding());
+        $this->assertSame($value, get_config($component ?? 'moodle', $field));
+
+        foreach ($liveconfig as [$rowcomponent, $rowname, $rowvalue]) {
+            if ($rowname !== $field) {
+                $this->assertSame($rowvalue, get_config($rowcomponent ?? 'moodle', $rowname));
+            }
+        }
     }
 
     /**
