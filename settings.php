@@ -26,9 +26,10 @@
 defined('MOODLE_INTERNAL') || die();
 
 if ($hassiteconfig) {
+    // A site with the brand of a reseller doesn't order its app from us, so its administrators don't see these pages.
     $ADMIN->add(
         'tools',
-        new admin_category('moodiymobile', get_string('moodiymobile', 'tool_moodiymobile'))
+        new admin_category('moodiymobile', get_string('moodiymobile', 'tool_moodiymobile'), !empty($CFG->moodiy_brand))
     );
 
     $managepage = new admin_externalpage(
